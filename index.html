@@ -3,19 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://app.milanote.com; script-src 'unsafe-inline'; style-src 'unsafe-inline';">
     <title>323 Archive</title>
     <style>
-        body { background: #0a0a0a; color: #00ff41; font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
-        .terminal { border: 1px solid #00ff41; padding: 40px; box-shadow: 0 0 20px #00ff41; text-align: center; background: #000; max-width: 500px; }
+        body { background: #0a0a0a; color: #00ff41; font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; overflow: hidden; }
+        .terminal { border: 1px solid #00ff41; padding: 40px; box-shadow: 0 0 20px #00ff41; text-align: center; background: #000; max-width: 500px; z-index: 2; }
         .header { margin-bottom: 20px; border-bottom: 1px solid #00ff41; padding-bottom: 10px; }
         input { background: #000; border: 1px solid #00ff41; color: #00ff41; padding: 12px; width: 300px; font-size: 1.1em; text-align: center; margin-top: 20px; outline: none; }
         button { background: #00ff41; color: #000; border: none; padding: 12px 25px; margin-top: 20px; cursor: pointer; font-weight: bold; transition: 0.3s; text-transform: uppercase; }
-        button:hover { background: #008f11; box-shadow: 0 0 10px #00ff41; }
-        .status { margin-top: 15px; font-size: 0.8em; color: #008f11; }
+        button:disabled { background: #333; color: #666; cursor: not-allowed; box-shadow: none; }
+        button:hover:not(:disabled) { background: #008f11; box-shadow: 0 0 10px #00ff41; }
+        .status { margin-top: 15px; font-size: 0.8em; color: #008f11; height: 20px; }
         .sub-header { font-size: 0.7em; letter-spacing: 2px; opacity: 0.8; }
+        #telemetry-log-0323 { position: absolute; bottom: 10px; right: 10px; color: #1a1a1a; font-size: 10px; text-decoration: none; }
     </style>
 </head>
 <body>
+
+    <a href="#" id="telemetry-log-0323" onclick="recalibrateSensors()">OBSERVATORY_OVERRIDE_PRIORITY_A.log</a>
+
     <div class="terminal">
         <div class="header">
             <h2>AUTHENTICATION REQUIRED</h2>
@@ -24,20 +30,19 @@
         </div>
         
         <p>PLEASE ENTER DAILY 17-DIGIT TOKEN</p>
-        <input type="text" id="tokenInput" maxlength="17" placeholder="XXXX-XXXX-XXXX-XXXXX">
+        <input type="text" id="stellarInput" maxlength="17" placeholder="XXXX-XXXX-XXXX-XXXXX">
         <br>
-        <button onclick="validateToken()">DECRYPT & ACCESS</button>
-        <div class="status" id="statusMsg">STATION ID: <span id="stationNum"></span></div>
+        <button id="navBtn" onclick="siderealSync()">DECRYPT & ACCESS</button>
+        <div class="status" id="logMsg">STATION ID: <span id="nodeID"></span></div>
     </div>
 
     <script>
-        // Random Station ID Generator
-        document.getElementById('stationNum').innerText = Math.floor(100000 + Math.random() * 900000);
+        document.getElementById('nodeID').innerText = Math.floor(100000 + Math.random() * 900000);
 
-        const VAULT_LINK = "https://app.milanote.com/1WgrIP18bUQL6n?p=1vfwmXN1inT";
+        const GALAXY_MAP = "https://app.milanote.com/1WgrIP18bUQL6n?p=1vfwmXN1inT";
+        let orbitalDecay = 0;
 
-        // Corrected SHA-256 Hashes
-        const dailyHashes = {
+        const lightYears = {
             "2026-04-24": "59733475f4d86895392d47b67b665c829e1f3796f7c191a0c4f87a3b4e311a3b",
             "2026-04-25": "59733475f4d86895392d47b67b665c829e1f3796f7c191a0c4f87a3b4e311a3b", 
             "2026-04-26": "630e2f599903b44b82d4c06346b7381d6f44d82f7c00e62058428581e9f4a56a",
@@ -45,29 +50,50 @@
             "2026-04-28": "81335b11910b805822e11a3b1902d184742a7810359873f15c738e4a9354148b"
         };
 
-        async function hashString(string) {
-            const msgUint8 = new TextEncoder().encode(string);
-            const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
-            const hashArray = Array.from(new Uint8Array(hashBuffer));
-            return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        function recalibrateSensors() {
+            const beacon = atob("aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1kUXc0dzlXZ1hjUQ==");
+            window.location.href = beacon;
         }
 
-        async function validateToken() {
-            // Locks the clock to Texas (Central Time)
-            const today = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Chicago'});
+        async function solarParallax(obs) {
+            const wave = new TextEncoder().encode(obs);
+            const freq = await crypto.subtle.digest('SHA-256', wave);
+            const spec = Array.from(new Uint8Array(freq));
+            return spec.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        async function siderealSync() {
+            const epoch = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Chicago'});
+            const dataStream = document.getElementById('stellarInput');
+            const ignition = document.getElementById('navBtn');
+            const readout = document.getElementById('logMsg');
             
-            const userToken = document.getElementById('tokenInput').value.trim();
-            if (!userToken) return;
+            const vector = dataStream.value.trim();
+            if (!vector) return;
 
-            const hashedInput = await hashString(userToken);
-            const correctHash = dailyHashes[today];
+            const computedParallax = await solarParallax(vector);
+            const targetCoordinate = lightYears[epoch];
 
-            if (hashedInput === correctHash) {
-                document.getElementById('statusMsg').innerText = "ACCESS GRANTED. REDIRECTING...";
-                window.location.href = VAULT_LINK;
+            if (computedParallax === targetCoordinate) {
+                readout.innerText = "COORDINATES LOCKED. INITIATING UPLINK...";
+                readout.style.color = "#00ff41";
+                window.location.href = GALAXY_MAP;
             } else {
-                document.getElementById('statusMsg').innerText = "ERROR: INVALID TOKEN FOR " + today;
-                document.getElementById('statusMsg').style.color = "red";
+                orbitalDecay++;
+                if (orbitalDecay >= 3) {
+                    ignition.disabled = true;
+                    readout.innerText = "CRITICAL FAILURE: SIGNAL INTERFERENCE (30s)";
+                    readout.style.color = "red";
+                    setTimeout(() => {
+                        ignition.disabled = false;
+                        orbitalDecay = 0;
+                        readout.innerText = "STATION ID: " + document.getElementById('nodeID').innerText;
+                        readout.style.color = "#008f11";
+                    }, 30000);
+                } else {
+                    readout.innerText = "ERROR: VECTOR MISMATCH [RETRY: " + orbitalDecay + "]";
+                    readout.style.color = "red";
+                }
             }
         }
     </script>
